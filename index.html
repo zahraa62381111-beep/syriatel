@@ -1,0 +1,94 @@
+<!<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>كود تحويل كازية - سيريتل</title>
+<style>
+*{box-sizing:border-box;font-family:system-ui}
+body{margin:0;background:#0f172a;color:#fff;padding:12px}
+h1{text-align:center;color:#facc15;font-size:22px}
+button{cursor:pointer;border:0;border-radius:10px;padding:13px;font-weight:700;font-size:16px}
+input{width:100%;padding:13px;margin:6px 0;border-radius:10px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:18px;text-align:center}
+.btn{background:#facc15;color:#000;width:100%}
+.call{background:#25D366;color:#fff;width:100%;font-size:19px}
+.copy{background:#3b82f6;color:#fff;width:100%}
+.del{background:#ef4444;color:#fff;padding:6px 10px}
+.hidden{display:none!important}
+.box{background:#1e293b;padding:14px;border-radius:14px;margin-bottom:12px}
+.flex{display:flex;gap:8px}
+.small{font-size:12px;color:#94a3b8;text-align:center}
+.codeBox{background:#000;border:2px dashed #facc15;padding:16px;border-radius:14px;text-align:center;font-size:22px;font-weight:800;direction:ltr;word-break:break-all;margin:10px 0}
+.item{border-bottom:1px solid #334155;padding:10px 0;font-size:14px}
+label{font-size:14px;color:#facc15;font-weight:700}
+</style>
+</head>
+<body>
+<div id="login" class="box" style="margin-top:60px;text-align:center">
+<h1>⛽ كود تحويل كازية</h1>
+<input type="password" id="pass" placeholder="كلمة السر - 1234">
+<button class="btn" id="loginBtn">دخول</button>
+</div>
+<div id="app" class="hidden">
+<h1>⛽ تحويل رصيد - الكازية</h1>
+<div class="box">
+<h3>⚙️ إعدادات ثابتة</h3>
+<input id="s_dist" placeholder="رقم الموزع">
+<input id="s_code" placeholder="رمز التحويل - مثال 150" value="150">
+<input id="s_pass" type="password" placeholder="كلمة سر التحويل">
+<button class="btn" id="saveSettings" style="background:#22c55e;color:#fff">💾 حفظ الإعدادات</button>
+</div>
+<div class="box">
+<h3>➕ تحويل جديد</h3>
+<label>1️⃣ الرقم</label>
+<input id="f_num" type="tel" placeholder="09xxxxxxxx" maxlength="10">
+<label>2️⃣ كمية التعبئة</label>
+<input id="f_amount" type="number" placeholder="مثال: 50000">
+<div class="flex">
+<button type="button" onclick="setAmt(10000)" style="background:#334155;color:#fff;flex:1">10.000</button>
+<button type="button" onclick="setAmt(20000)" style="background:#334155;color:#fff;flex:1">20.000</button>
+<button type="button" onclick="setAmt(50000)" style="background:#334155;color:#fff;flex:1">50.000</button>
+<button type="button" onclick="setAmt(100000)" style="background:#334155;color:#fff;flex:1">100.000</button>
+</div>
+<label>3️⃣ كلمة السر</label>
+<input id="f_pass" type="password" placeholder="كلمة السر">
+<label>4️⃣ رقم الموزع</label>
+<input id="f_dist" placeholder="رقم الموزع">
+<label>5️⃣ رمز التحويل</label>
+<input id="f_code" placeholder="150">
+<div class="codeBox" id="finalCode">الكود رح يطلع هون</div>
+<button class="btn" id="genBtn">🔨 تجهيز الكود + حفظ ✅</button>
+<button class="call" id="callBtn" style="margin-top:8px">📞 اتصل بالكود مباشرة</button>
+<button class="copy" id="copyBtn" style="margin-top:8px">📋 نسخ الكود</button>
+</div>
+<div class="box">
+<h3>📋 سجل التحويلات</h3>
+<input id="search" placeholder="🔍 بحث بالرقم...">
+<div id="list"></div>
+</div>
+</div>
+<script>
+let settings=JSON.parse(localStorage.getItem('kaziyeSettings')||'{"dist":"","code":"150","pass":""}');
+let data=JSON.parse(localStorage.getItem('kaziyeLog')||'[]');
+const $=id=>document.getElementById(id);
+const nowDate=()=>new Date().toISOString().slice(0,10);
+const nowTime=()=>{let d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');};
+const fmt=n=>Number(n||0).toLocaleString('en');
+function buildCode(){let code=$('f_code').value.trim()||'150';let dist=$('f_dist').value.trim();let num=$('f_num').value.trim();let amt=$('f_amount').value.trim();let pw=$('f_pass').value.trim();if(!num||!amt)return '';let c=`*${code}`;if(dist)c+=`*${dist}`;c+=`*${num}*${amt}`;if(pw)c+=`*${pw}`;c+='#';return c;}
+function updatePreview(){let c=buildCode();$('finalCode').textContent=c||'اكتب الرقم والكمية';}
+function loadSettings(){$('s_dist').value=settings.dist||'';$('s_code').value=settings.code||'150';$('s_pass').value=settings.pass||'';$('f_dist').value=settings.dist||'';$('f_code').value=settings.code||'150';$('f_pass').value=settings.pass||'';}
+function render(){let q=($('search').value||'').trim();let list=data.filter(x=>!q||x.num.includes(q));$('list').innerHTML=list.map((x,i)=>{let ri=data.indexOf(x);return `<div class="item"><b>📱 ${x.num}</b> - 💰 ${fmt(x.amount)}<br>📅 ${x.date} | 🕐 ${x.time}<br><span style="direction:ltr;display:block;text-align:center;color:#facc15;font-weight:700">${x.fullCode}</span><button class="copy" style="padding:6px 10px" onclick="copyOne(${ri})">📋 نسخ</button> <button class="del" onclick="delOne(${ri})">حذف</button></div>`;}).join('')||'<p class="small">لا يوجد بعد</p>';}
+window.setAmt=function(v){$('f_amount').value=v;updatePreview();};
+window.copyOne=function(i){navigator.clipboard.writeText(data[i].fullCode).then(()=>alert('تم نسخ: '+data[i].fullCode));};
+window.delOne=function(i){if(confirm('حذف؟')){data.splice(i,1);localStorage.setItem('kaziyeLog',JSON.stringify(data));render();}};
+$('loginBtn').addEventListener('click',()=>{if($('pass').value==='1234'){$('login').classList.add('hidden');$('app').classList.remove('hidden');loadSettings();render();}else alert('غلط');});
+$('saveSettings').addEventListener('click',()=>{settings={dist:$('s_dist').value.trim(),code:$('s_code').value.trim()||'150',pass:$('s_pass').value.trim()};localStorage.setItem('kaziyeSettings',JSON.stringify(settings));loadSettings();alert('تم الحفظ ✅');});
+['f_num','f_amount','f_pass','f_dist','f_code'].forEach(id=>$(id).addEventListener('input',()=>{if(id==='f_num'){let v=$(id).value.replace(/\D/g,'').slice(0,10);$(id).value=v;}updatePreview();}));
+$('search').addEventListener('input',render);
+$('genBtn').addEventListener('click',()=>{let num=$('f_num').value.trim(),amt=$('f_amount').value.trim();if(!num||num.length<10)return alert('اكتب الرقم كامل');if(!amt)return alert('اكتب الكمية');let full=buildCode();let o={num,amount:+amt,dist:$('f_dist').value.trim(),code:$('f_code').value.trim()||'150',date:nowDate(),time:nowTime(),fullCode:full};data.unshift(o);localStorage.setItem('kaziyeLog',JSON.stringify(data));render();navigator.clipboard.writeText(full).catch(()=>{});alert('تم ✅\n'+full);$('f_num').value='';$('f_amount').value='';updatePreview();});
+$('copyBtn').addEventListener('click',()=>{let c=buildCode();if(!c)return alert('اكتب الرقم والكمية');navigator.clipboard.writeText(c).then(()=>alert('تم نسخ: '+c));});
+$('callBtn').addEventListener('click',()=>{let c=buildCode();if(!c)return alert('اكتب الرقم والكمية');window.location.href='tel:'+encodeURIComponent(c);});
+loadSettings();
+</script>
+</body>
+</html>
