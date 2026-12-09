@@ -11,7 +11,11 @@ body{margin:0;background:#0f172a;color:#fff;padding:12px}
 h1{text-align:center;color:#facc15;font-size:22px}
 h3{margin:6px 0}
 button{cursor:pointer;border:0;border-radius:10px;padding:13px;font-weight:700;font-size:16px}
+button:disabled{opacity:.4;cursor:not-allowed}
 input{width:100%;padding:13px;margin:6px 0;border-radius:10px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:18px;text-align:center}
+input[readonly]{background:#0f172a;color:#fff;cursor:pointer}
+input.valid{border:2px solid #22c55e}
+input.invalid{border:2px solid #ef4444}
 .btn{background:#facc15;color:#000;width:100%}
 .call{background:#25D366;color:#fff;width:100%}
 .copy{background:#3b82f6;color:#fff;width:100%}
@@ -28,12 +32,16 @@ label{font-size:14px;color:#facc15;font-weight:700}
 .cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
 .card{background:#1e293b;padding:12px;border-radius:14px;text-align:center}
 .card b{font-size:19px;display:block}
-.catBtn{background:#334155;color:#fff;flex:1;padding:12px}
-.catBtn.active{background:#facc15;color:#000}
 .tabs{display:flex;gap:6px;margin-bottom:12px}
 .tab{background:#334155;color:#fff;flex:1}
 .tab.active{background:#facc15;color:#000}
 .lockBox{border:2px solid #ef4444;background:#1e293b;padding:18px;border-radius:14px;text-align:center}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:99;display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow:auto}
+.modalBox{background:#1e293b;width:100%;max-width:480px;border-radius:16px;padding:16px;border:2px solid #facc15}
+.catTable{max-height:420px;overflow:auto}
+.catRow{display:flex;justify-content:space-between;align-items:center;background:#0f172a;border:1px solid #334155;border-radius:12px;padding:12px;margin-bottom:8px;cursor:pointer}
+.catRow:hover,.catRow.selected{border-color:#facc15;background:#334155}
+.catRow b{font-size:18px;color:#facc15}
 </style>
 </head>
 <body>
@@ -44,7 +52,6 @@ label{font-size:14px;color:#facc15;font-weight:700}
 <button class="btn" id="loginBtn">دخول</button>
 <p class="small" id="loginError" style="color:#ef4444;display:none">كلمة السر غلط</p>
 </div>
-
 <div id="app" class="hidden">
 <h1>⛽ لوحة تحكم الكازية</h1>
 <div class="tabs">
@@ -52,20 +59,17 @@ label{font-size:14px;color:#facc15;font-weight:700}
 <button class="tab" data-t="control" onclick="askControlPass()">🔒 لوحة التحكم</button>
 <button class="tab" data-t="log" onclick="showTab('log')">📋 السجل</button>
 </div>
-
 <div id="tab-transfer">
 <div class="cards">
 <div class="card">تحويلات اليوم<b id="todayCount">0</b></div>
 <div class="card">إجمالي اليوم<b id="todayTotal">0</b></div>
 </div>
 <div class="box">
-<label>1️⃣ الرقم</label>
+<label>1️⃣ الرقم - لازم 10 أرقام *</label>
 <input id="f_num" type="tel" placeholder="09xxxxxxxx" maxlength="10" inputmode="numeric" autocomplete="off">
-<label>2️⃣ كمية التعبئة - اختار فئة أو اكتب يدوي</label>
-<div id="catsRow" class="flex" style="flex-wrap:wrap"></div>
-<input id="f_amount" type="number" placeholder="مثال: 50000" min="1">
-<div class="codeBox" id="finalCode">اكتب الرقم والكمية</div>
-<p class="small">رمز التحويل بينضاف تلقائياً من لوحة التحكم - المشاركة بتبعت الكود جاهز للتحويل</p>
+<p class="small" id="numHint" style="text-align:center">اكتب 10 أرقام تبدأ بـ 09</p>
+<label>2️⃣ فئة التعبئة *</label>
+<input id="f_amount" readonly placeholder="اضغط هون واختار فئة" onclick="openCatsModal()">
 <button class="btn" id="genBtn">🔨 تجهيز الكود + حفظ ✅</button>
 <button class="call" id="callBtn" style="margin-top:8px">📞 اتصل بالكود مباشرة</button>
 <button class="copy" id="copyBtn" style="margin-top:8px">📋 نسخ الكود</button>
@@ -80,7 +84,14 @@ label{font-size:14px;color:#facc15;font-weight:700}
 <button class="shareBtn" id="shareBalanceBtn" style="margin-top:8px">📤 مشاركة كود الرصيد جاهز</button>
 </div>
 </div>
-
+<div id="catsModal" class="modal hidden">
+<div class="modalBox">
+<h3 style="text-align:center">📋 اختار فئة التعبئة</h3>
+<input id="catSearch" placeholder="🔍 ابحث عن فئة... مثال 480">
+<div class="catTable" id="catsTable"></div>
+<button class="btn" id="closeCatsBtn" style="background:#334155;color:#fff;margin-top:10px">✖ إغلاق</button>
+</div>
+</div>
 <div id="tab-control" class="hidden">
 <div id="controlLock" class="lockBox">
 <h3>🔒 لوحة التحكم مقفولة</h3>
@@ -98,14 +109,12 @@ label{font-size:14px;color:#facc15;font-weight:700}
 <button class="btn" id="addCatBtn" style="background:#22c55e;color:#fff">➕ إضافة الفئة</button>
 </div>
 <div class="box">
-<h3>📋 فئات التعبئة الحالية</h3>
+<h3>📋 فئات التعبئة الحالية - <span id="catsCountTitle"></span></h3>
 <div id="catsList"></div>
 <button class="btn" id="resetCatsBtn" style="background:#334155;color:#fff;margin-top:10px">↩️ رجع الفئات الافتراضية</button>
 </div>
-
 <div class="box" style="border:2px solid #facc15">
 <h3>🧾 كيفية عرض الصيغة + رمز التحويل</h3>
-<p class="small" style="text-align:right">رمز التحويل موجود هون بس، وبينكتب تلقائياً بعملية التحويل:</p>
 <div class="codeBox" id="formulaPreview" dir="ltr">*150*1*44450*1*{الكمية}*{الرقم}*{الرقم}#</div>
 <label>رمز التحويل - عدّله من هون بس</label>
 <input id="transferCodeInput" value="44450" style="color:#facc15;direction:ltr" maxlength="10" inputmode="numeric">
@@ -113,23 +122,13 @@ label{font-size:14px;color:#facc15;font-weight:700}
 <input id="testNum" type="tel" placeholder="09xxxxxxxx" maxlength="10" inputmode="numeric">
 <input id="testAmount" type="number" placeholder="الكمية - مثال 50000" min="1">
 <div class="codeBox" id="formulaExample" dir="ltr" style="border-color:#22c55e;color:#4ade80">اكتب رقم وكمية لتشوف المثال</div>
-<p class="small" style="text-align:right;line-height:1.8">
-شرح الصيغة:<br>
-<b style="color:#facc15">*150*1*</b> = خدمة التحويل<br>
-<b style="color:#facc15">44450</b> = رمز التحويل الخاص بالكازية - من لوحة التحكم فقط<br>
-<b style="color:#facc15">*1*</b> = نوع التحويل<br>
-<b style="color:#facc15">*الكمية*</b> = مبلغ التعبئة<br>
-<b style="color:#facc15">*الرقم*الرقم#</b> = رقم الزبون مكرر مرتين
-</p>
 <button class="btn" id="saveTransferCodeBtn" style="background:#22c55e;color:#fff">💾 حفظ رمز التحويل الجديد</button>
 <button class="btn" id="copyFormulaBtn" style="background:#3b82f6;color:#fff;margin-top:8px">📋 نسخ الصيغة</button>
 </div>
-
 <div class="box">
 <h3>🔑 أكواد ثابتة</h3>
 <label>رمز التحويل الحالي - لوحة التحكم فقط</label>
 <input id="transferCodeStatic" value="44450" readonly style="color:#facc15">
-<p class="small">كود تفقد الرصيد مخفي لحمايته، بيظهر فقط عند الضغط على إظهار بصفحة التحويل</p>
 </div>
 <div class="box">
 <h3>📊 إحصائيات ونسخ احتياطي</h3>
@@ -148,11 +147,9 @@ label{font-size:14px;color:#facc15;font-weight:700}
 <label>كلمة سر لوحة التحكم الجديدة</label>
 <input type="password" id="newControlPass" placeholder="اتركها فاضية إذا ما بدك تغير">
 <button class="btn" id="changePassBtn">💾 حفظ كلمات السر الجديدة</button>
-<p class="small">بتنحفظ مشفرة، وما بتنعرض أبداً بالكود</p>
 </div>
 </div>
 </div>
-
 <div id="tab-log" class="hidden">
 <div class="box">
 <h3>📋 سجل التحويلات</h3>
@@ -163,36 +160,70 @@ label{font-size:14px;color:#facc15;font-weight:700}
 </div>
 </div>
 </div>
-
 <script>
 let data=JSON.parse(localStorage.getItem('kaziyeLog2')||'[]');
-let cats=JSON.parse(localStorage.getItem('kaziyeCats')||'[{"amount":10000,"name":""},{"amount":20000,"name":""},{"amount":50000,"name":""},{"amount":100000,"name":""}]');
+const DEFAULT_CATS=[288,384,480,576,961,2019,2307,2403,2596,3076,4038,4519,4807,5288,6250,6826,7211,7788,8173,8653,9615,10096,10576,11538,12500,13076,14423,16057,16346,17307,18365,19230,21153,24038,28846,31730,37019,43269,48076,57692,62500,72115,76923,95192].map(a=>({amount:a,name:""}));
+let _savedCats=null; try{ _savedCats=JSON.parse(localStorage.getItem('kaziyeCats')||'null'); }catch(e){ _savedCats=null; }
+let cats;
+if(!_savedCats || !Array.isArray(_savedCats) || _savedCats.length!==44 || !_savedCats.some(c=>Number(c.amount)===288) || _savedCats.some(c=>Number(c.amount)===4800)){
+  cats=JSON.parse(JSON.stringify(DEFAULT_CATS));
+  localStorage.setItem('kaziyeCats', JSON.stringify(cats));
+} else { cats=_savedCats; }
 let TRANSFER_CODE = localStorage.getItem('kaziyeTransferCode') || '44450';
 const DEFAULT_LOGIN_HASH='03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4';
 let storedLoginHash=localStorage.getItem('kaziyeLoginHash')||DEFAULT_LOGIN_HASH;
 let storedControlHash=localStorage.getItem('kaziyeControlHash')||'';
 const BALANCE_PARTS=['*150*2*','197428','*44450*1#'];
 const getBalanceCode=()=>BALANCE_PARTS.join('');
-let controlUnlocked=false;
-let balanceShown=false;
+let controlUnlocked=false; let balanceShown=false; let selectedCat=null;
 const $=id=>document.getElementById(id);
 const nowDate=()=>new Date().toISOString().slice(0,10);
 const nowTime=()=>{let d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');};
-const fmt=n=>Number(n||0).toLocaleString('en');
+const fmt=n=>String(Math.round(Number(n||0)));
 async function sha256(str){ const buf=await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str)); return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join(''); }
-function buildCode(){ let num=$('f_num').value.trim(); let amt=$('f_amount').value.trim(); if(!num||!amt) return ''; return `*150*1*${TRANSFER_CODE}*1*${amt}*${num}*${num}#`; }
-function updatePreview(){ let c=buildCode(); $('finalCode').textContent=c||'اكتب الرقم والكمية'; }
+// ✅ التحقق الصارم من الرقم - 10 أرقام ويبدأ بـ 09
+function isValidPhone(num){ return /^09\d{8}$/.test(String(num||'').trim()); }
+function mustValidPhone(){
+  let num=$('f_num').value.trim();
+  if(!num){ alert('⚠️ اكتب الرقم أولاً'); $('f_num').focus(); return false; }
+  if(num.length!==10){ alert('⚠️ الرقم لازم يكون 10 أرقام بالضبط\nانت كاتب '+num.length+' أرقام'); $('f_num').focus(); return false; }
+  if(!num.startsWith('09')){ alert('⚠️ الرقم لازم يبدأ بـ 09'); $('f_num').focus(); return false; }
+  if(!isValidPhone(num)){ alert('⚠️ الرقم غلط - لازم 10 أرقام بس ويبدأ بـ 09'); $('f_num').focus(); return false; }
+  return true;
+}
+function updateNumUI(){
+  let el=$('f_num'); let hint=$('numHint'); let v=el.value.trim();
+  el.classList.remove('valid','invalid');
+  if(!v){ hint.textContent='اكتب 10 أرقام تبدأ بـ 09'; hint.style.color='#94a3b8'; return; }
+  if(isValidPhone(v)){ el.classList.add('valid'); hint.textContent='✅ الرقم صح - 10/10'; hint.style.color='#22c55e'; }
+  else { el.classList.add('invalid'); hint.textContent='❌ '+v.length+'/10 - لازم 10 أرقام وتبدأ بـ 09'; hint.style.color='#ef4444'; }
+}
+function isValidCat(v){ return cats.some(c=>String(c.amount)===String(v)); }
+function buildCode(){ let num=$('f_num').value.trim(); let amt=$('f_amount').value.trim(); if(!num||!amt||!isValidCat(amt)||!isValidPhone(num)) return ''; return `*150*1*${TRANSFER_CODE}*1*${amt}*${num}*${num}#`; }
 function saveCats(){ localStorage.setItem('kaziyeCats',JSON.stringify(cats)); renderCats(); }
 function renderCats(){
- $('catsRow').innerHTML=cats.map((c,i)=>`<button type="button" class="catBtn" onclick="pickCat(${c.amount},this)">${fmt(c.amount)}${c.name?' - '+c.name:''}</button>`).join('');
+ if($('catsCountTitle')) $('catsCountTitle').textContent=cats.length+' فئة';
  $('catsList').innerHTML=cats.map((c,i)=>`<div class="item" style="display:flex;justify-content:space-between;align-items:center"><span><b>${fmt(c.amount)}</b> ${c.name?' - '+c.name:''}</span><button class="delSmall" onclick="delCat(${i})">✖ حذف</button></div>`).join('')||'لا يوجد فئات';
+ renderCatsTable('');
 }
-window.pickCat=function(amt,btn){ $('f_amount').value=amt; document.querySelectorAll('.catBtn').forEach(b=>b.classList.remove('active')); if(btn) btn.classList.add('active'); updatePreview(); };
-window.delCat=function(i){ if(!controlUnlocked) return alert('لوحة التحكم مقفولة - افتحها أولاً'); if(confirm('حذف الفئة '+fmt(cats[i].amount)+' ؟')){ cats.splice(i,1); saveCats(); } };
+function renderCatsTable(q){
+ q=(q||'').trim();
+ let list=cats.filter(c=>!q||String(c.amount).includes(q)||(c.name||'').includes(q));
+ $('catsTable').innerHTML=list.map(c=>`<div class="catRow ${String(selectedCat)===String(c.amount)?'selected':''}" onclick="selectCat(${c.amount})"><span><b>${fmt(c.amount)}</b> ${c.name?' - '+c.name:''}</span><span>✅ اختار</span></div>`).join('')||'<p class="small">لا يوجد فئة مطابقة</p>';
+}
+window.openCatsModal=function(){ $('catsModal').classList.remove('hidden'); renderCatsTable($('catSearch').value||''); setTimeout(()=>$('catSearch').focus(),100); };
+window.closeCatsModal=function(){ $('catsModal').classList.add('hidden'); };
+window.selectCat=function(amt){ selectedCat=amt; $('f_amount').value=fmt(amt); closeCatsModal(); };
+window.pickCat=function(amt,btn){ selectCat(amt); };
+window.delCat=function(i){ if(!controlUnlocked) return alert('لوحة التحكم مقفولة - افتحها أولاً'); if(confirm('حذف الفئة '+fmt(cats[i].amount)+' ؟')){ cats.splice(i,1); saveCats(); if(selectedCat!==null && !isValidCat(selectedCat)){ selectedCat=null; $('f_amount').value=''; } } };
+function mustSelectCat(){
+ let amt=$('f_amount').value.trim();
+ if(!amt){ alert('⚠️ لازم تختار فئة من الجدول أولاً'); openCatsModal(); return false; }
+ if(!isValidCat(amt)){ alert('⚠️ هالفئة مو موجودة - اختار فئة من الجدول'); openCatsModal(); return false; }
+ return true;
+}
 function render(){
- let q=($('search').value||'').trim();
- let dq=$('searchDate').value||'';
- let today=nowDate();
+ let q=($('search').value||'').trim(); let dq=$('searchDate').value||''; let today=nowDate();
  let tToday=data.filter(x=>x.date===today);
  $('todayCount').textContent=tToday.length+' عملية';
  $('todayTotal').textContent=fmt(tToday.reduce((s,x)=>s+Number(x.amount||0),0))+' ل.س';
@@ -203,136 +234,54 @@ function render(){
 }
 function safeCopy(text){ if(navigator.clipboard && window.isSecureContext){ return navigator.clipboard.writeText(text); } else { let ta=document.createElement('textarea'); ta.value=text; document.body.appendChild(ta); ta.select(); try{document.execCommand('copy');}catch(e){} ta.remove(); return Promise.resolve(); } }
 function dial(code){ window.location.href='tel:'+code.replace(/#/g,'%23'); }
-function shareWhatsApp(text){
-  if(navigator.share){
-    navigator.share({text:text}).catch(()=>{ window.location.href='whatsapp://send?text='+encodeURIComponent(text); });
-    return;
-  }
-  window.location.href='whatsapp://send?text='+encodeURIComponent(text);
-  setTimeout(()=>{ if(!document.hidden) window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank'); },1200);
-}
-// مشاركة كود التحويل جاهز للتحويل - الكود فقط بدون أي نص إضافي
+function shareWhatsApp(text){ if(navigator.share){ navigator.share({text:text}).catch(()=>{ window.location.href='whatsapp://send?text='+encodeURIComponent(text); }); return; } window.location.href='whatsapp://send?text='+encodeURIComponent(text); setTimeout(()=>{ if(!document.hidden) window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank'); },1200); }
 function shareTransferCode(code){ shareWhatsApp(code); }
-function syncTransferCodeUI(){
-  if($('transferCodeInput')) $('transferCodeInput').value=TRANSFER_CODE;
-  if($('transferCodeStatic')) $('transferCodeStatic').value=TRANSFER_CODE;
-}
+function syncTransferCodeUI(){ if($('transferCodeInput')) $('transferCodeInput').value=TRANSFER_CODE; if($('transferCodeStatic')) $('transferCodeStatic').value=TRANSFER_CODE; }
 function updateFormulaPreview(){
   let code = $('transferCodeInput') ? ($('transferCodeInput').value.trim()||TRANSFER_CODE) : TRANSFER_CODE;
-  let f=$('formulaPreview');
-  if(f) f.textContent=`*150*1*${code}*1*{الكمية}*{الرقم}*{الرقم}#`;
-  let num=$('testNum')?$('testNum').value.trim():'';
-  let amt=$('testAmount')?$('testAmount').value.trim():'';
-  let ex=$('formulaExample');
-  if(ex){ if(num&&amt) ex.textContent=`*150*1*${code}*1*${amt}*${num}*${num}#`; else ex.textContent='اكتب رقم وكمية لتشوف المثال'; }
+  let f=$('formulaPreview'); if(f) f.textContent=`*150*1*${code}*1*{الكمية}*{الرقم}*{الرقم}#`;
+  let num=$('testNum')?$('testNum').value.trim():''; let amt=$('testAmount')?$('testAmount').value.trim():'';
+  let ex=$('formulaExample'); if(ex){ if(num&&amt) ex.textContent=`*150*1*${code}*1*${amt}*${num}*${num}#`; else ex.textContent='اكتب رقم وكمية لتشوف المثال'; }
 }
 window.copyOne=function(i){ safeCopy(data[i].fullCode).then(()=>alert('تم نسخ: '+data[i].fullCode)); };
 window.shareOne=function(i){ shareTransferCode(data[i].fullCode); };
 window.delOne=function(i){ if(confirm('حذف تحويل '+data[i].num+' بقيمة '+fmt(data[i].amount)+' ؟ لا يمكن التراجع')){ data.splice(i,1); localStorage.setItem('kaziyeLog2',JSON.stringify(data)); render(); } };
-window.showTab=function(t){
- document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.t===t));
- ['transfer','control','log'].forEach(k=>$('tab-'+k).classList.toggle('hidden',k!==t));
- if(t==='control'){ $('controlLock').classList.toggle('hidden',controlUnlocked); $('controlContent').classList.toggle('hidden',!controlUnlocked); if(controlUnlocked) updateFormulaPreview(); }
-};
-window.askControlPass=function(){
- document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.t==='control'));
- ['transfer','log'].forEach(k=>$('tab-'+k).classList.add('hidden'));
- $('tab-control').classList.remove('hidden');
- if(controlUnlocked){ $('controlLock').classList.add('hidden'); $('controlContent').classList.remove('hidden'); updateFormulaPreview(); }
- else { $('controlLock').classList.remove('hidden'); $('controlContent').classList.add('hidden'); $('controlPass').focus(); }
-};
-$('loginBtn').addEventListener('click',async()=>{
- let h=await sha256($('pass').value);
- if(h===storedLoginHash){ $('login').classList.add('hidden'); $('app').classList.remove('hidden'); $('loginError').style.display='none'; syncTransferCodeUI(); renderCats(); render(); }
- else { $('loginError').style.display='block'; $('pass').value=''; }
-});
+window.showTab=function(t){ document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.t===t)); ['transfer','control','log'].forEach(k=>$('tab-'+k).classList.toggle('hidden',k!==t)); if(t==='control'){ $('controlLock').classList.toggle('hidden',controlUnlocked); $('controlContent').classList.toggle('hidden',!controlUnlocked); if(controlUnlocked) updateFormulaPreview(); } };
+window.askControlPass=function(){ document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.t==='control')); ['transfer','log'].forEach(k=>$('tab-'+k).classList.add('hidden')); $('tab-control').classList.remove('hidden'); if(controlUnlocked){ $('controlLock').classList.add('hidden'); $('controlContent').classList.remove('hidden'); updateFormulaPreview(); } else { $('controlLock').classList.remove('hidden'); $('controlContent').classList.add('hidden'); $('controlPass').focus(); } };
+$('loginBtn').addEventListener('click',async()=>{ let h=await sha256($('pass').value); if(h===storedLoginHash){ $('login').classList.add('hidden'); $('app').classList.remove('hidden'); $('loginError').style.display='none'; syncTransferCodeUI(); renderCats(); render(); } else { $('loginError').style.display='block'; $('pass').value=''; } });
 $('pass').addEventListener('keydown',e=>{ if(e.key==='Enter') $('loginBtn').click(); });
-$('unlockBtn').addEventListener('click',async()=>{
- if(!storedControlHash){ storedControlHash=await sha256($('controlPass').value.trim()); localStorage.setItem('kaziyeControlHash',storedControlHash); }
- let h=await sha256($('controlPass').value.trim());
- if(h===storedControlHash){ controlUnlocked=true; $('controlLock').classList.add('hidden'); $('controlContent').classList.remove('hidden'); $('controlPass').value=''; $('controlError').style.display='none'; syncTransferCodeUI(); updateFormulaPreview(); }
- else $('controlError').style.display='block';
-});
+$('unlockBtn').addEventListener('click',async()=>{ if(!storedControlHash){ storedControlHash=await sha256($('controlPass').value.trim()); localStorage.setItem('kaziyeControlHash',storedControlHash); } let h=await sha256($('controlPass').value.trim()); if(h===storedControlHash){ controlUnlocked=true; $('controlLock').classList.add('hidden'); $('controlContent').classList.remove('hidden'); $('controlPass').value=''; $('controlError').style.display='none'; syncTransferCodeUI(); updateFormulaPreview(); } else $('controlError').style.display='block'; });
 $('lockBtn').addEventListener('click',()=>{ controlUnlocked=false; $('controlLock').classList.remove('hidden'); $('controlContent').classList.add('hidden'); });
 $('lockNowBtn').addEventListener('click',()=>{ controlUnlocked=false; $('controlLock').classList.remove('hidden'); $('controlContent').classList.add('hidden'); alert('تم قفل اللوحة 🔒'); showTab('transfer'); });
-$('f_num').addEventListener('input',()=>{ let v=$('f_num').value.replace(/\D/g,'').slice(0,10); $('f_num').value=v; updatePreview(); });
-$('f_amount').addEventListener('input', updatePreview);
+$('f_num').addEventListener('input',()=>{ let v=$('f_num').value.replace(/\D/g,'').slice(0,10); $('f_num').value=v; updateNumUI(); });
+$('f_num').addEventListener('blur',updateNumUI);
+$('f_amount').addEventListener('click',openCatsModal);
+$('f_amount').addEventListener('keydown',e=>{ e.preventDefault(); openCatsModal(); });
+$('closeCatsBtn').addEventListener('click',closeCatsModal);
+$('catsModal').addEventListener('click',e=>{ if(e.target.id==='catsModal') closeCatsModal(); });
+$('catSearch').addEventListener('input',e=>renderCatsTable(e.target.value));
 $('search').addEventListener('input', render);
 $('searchDate').addEventListener('change', render);
 $('clearSearchBtn').addEventListener('click',()=>{ $('search').value=''; $('searchDate').value=''; render(); });
-$('addCatBtn').addEventListener('click',()=>{
- if(!controlUnlocked) return alert('افتح لوحة التحكم أولا');
- let amt=+($('newCat').value||0); let name=$('newCatName').value.trim();
- if(!amt||amt<=0) return alert('اكتب مبلغ فئة صحيح');
- if(cats.some(c=>c.amount===amt)) return alert('هالفئة موجودة');
- cats.push({amount:amt,name}); cats.sort((a,b)=>a.amount-b.amount); saveCats();
- $('newCat').value=''; $('newCatName').value=''; alert('تم إضافة فئة '+fmt(amt)+' ✅');
-});
-$('resetCatsBtn').addEventListener('click',()=>{ if(!controlUnlocked) return alert('افتح لوحة التحكم أولا'); if(confirm('رجع الفئات الافتراضية؟')){ cats=[{"amount":10000,"name":""},{"amount":20000,"name":""},{"amount":50000,"name":""},{"amount":100000,"name":""}]; saveCats(); } });
-$('genBtn').addEventListener('click',()=>{
- let num=$('f_num').value.trim(), amt=$('f_amount').value.trim();
- if(!num||num.length!==10||!num.startsWith('09')) return alert('اكتب الرقم كامل 10 أرقام ويبدأ بـ 09');
- if(!amt||+amt<=0) return alert('اكتب كمية صحيحة أو اختار فئة');
- let full=buildCode();
- let o={num, amount:+amt, date:nowDate(), time:nowTime(), fullCode:full};
- data.unshift(o); localStorage.setItem('kaziyeLog2',JSON.stringify(data)); render();
- safeCopy(full).catch(()=>{});
- alert('تم ✅ الكود جاهز:\n'+full);
- $('f_num').value=''; $('f_amount').value=''; updatePreview(); $('f_num').focus();
-});
-$('copyBtn').addEventListener('click',()=>{ let c=buildCode(); if(!c) return alert('اكتب الرقم والكمية'); safeCopy(c).then(()=>alert('تم نسخ: '+c)); });
-$('callBtn').addEventListener('click',()=>{ let c=buildCode(); if(!c) return alert('اكتب الرقم والكمية'); dial(c); });
-$('shareBtn').addEventListener('click',()=>{
- let c=buildCode();
- if(!c) return alert('اكتب الرقم والكمية');
- shareTransferCode(c);
-});
+$('addCatBtn').addEventListener('click',()=>{ if(!controlUnlocked) return alert('افتح لوحة التحكم أولا'); let amt=+($('newCat').value||0); let name=$('newCatName').value.trim(); if(!amt||amt<=0) return alert('اكتب مبلغ فئة صحيح'); if(cats.some(c=>c.amount===amt)) return alert('هالفئة موجودة'); cats.push({amount:amt,name}); cats.sort((a,b)=>a.amount-b.amount); saveCats(); $('newCat').value=''; $('newCatName').value=''; alert('تم إضافة فئة '+fmt(amt)+' ✅'); });
+$('resetCatsBtn').addEventListener('click',()=>{ if(!controlUnlocked) return alert('افتح لوحة التحكم أولا'); if(confirm('رجع الفئات الافتراضية؟')){ cats=JSON.parse(JSON.stringify(DEFAULT_CATS)); saveCats(); selectedCat=null; $('f_amount').value=''; } });
+$('genBtn').addEventListener('click',()=>{ if(!mustValidPhone()) return; if(!mustSelectCat()) return; let num=$('f_num').value.trim(), amt=$('f_amount').value.trim(); let full=buildCode(); let o={num, amount:+amt, date:nowDate(), time:nowTime(), fullCode:full}; data.unshift(o); localStorage.setItem('kaziyeLog2',JSON.stringify(data)); render(); safeCopy(full).catch(()=>{}); alert('تم ✅ الكود جاهز:\n'+full); $('f_num').value=''; $('f_amount').value=''; selectedCat=null; updateNumUI(); $('f_num').focus(); });
+$('copyBtn').addEventListener('click',()=>{ if(!mustValidPhone()) return; if(!mustSelectCat()) return; let c=buildCode(); if(!c) return alert('اكتب الرقم واختار فئة'); safeCopy(c).then(()=>alert('تم نسخ: '+c)); });
+$('callBtn').addEventListener('click',()=>{ if(!mustValidPhone()) return; if(!mustSelectCat()) return; let c=buildCode(); if(!c) return alert('اكتب الرقم واختار فئة'); dial(c); });
+$('shareBtn').addEventListener('click',()=>{ if(!mustValidPhone()) return; if(!mustSelectCat()) return; let c=buildCode(); if(!c) return alert('اكتب الرقم واختار فئة'); shareTransferCode(c); });
 $('showBalanceBtn').addEventListener('click',()=>{ balanceShown=!balanceShown; $('balanceCodeBox').textContent=balanceShown?getBalanceCode():'••••••••••••••••'; $('showBalanceBtn').textContent=balanceShown?'🙈 إخفاء كود الرصيد':'👁️ إظهار كود الرصيد'; });
 $('checkBalanceBtn').addEventListener('click',()=>{ dial(getBalanceCode()); });
 $('copyBalanceBtn').addEventListener('click',()=>{ safeCopy(getBalanceCode()).then(()=>alert('تم نسخ كود تفقد الرصيد')); });
 $('shareBalanceBtn').addEventListener('click',()=>{ shareTransferCode(getBalanceCode()); });
-$('exportBtn').addEventListener('click',()=>{
- if(!data.length) return alert('لا يوجد سجل للتصدير');
- let ws=XLSX.utils.json_to_sheet(data.map(x=>({الرقم:x.num, الكمية:x.amount, التاريخ:x.date, الساعة:x.time, الكود:x.fullCode})));
- let wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'السجل');
- XLSX.writeFile(wb,'kaziye-'+nowDate()+'.xlsx');
-});
-$('backupBtn').addEventListener('click',()=>{
- let backup={data,cats,transferCode:TRANSFER_CODE,exportedAt:new Date().toISOString()};
- let blob=new Blob([JSON.stringify(backup)],{type:'application/json'});
- let a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='kaziye-backup-'+nowDate()+'.json'; a.click();
-});
+$('exportBtn').addEventListener('click',()=>{ if(!data.length) return alert('لا يوجد سجل للتصدير'); let ws=XLSX.utils.json_to_sheet(data.map(x=>({الرقم:x.num, الكمية:x.amount, التاريخ:x.date, الساعة:x.time, الكود:x.fullCode}))); let wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'السجل'); XLSX.writeFile(wb,'kaziye-'+nowDate()+'.xlsx'); });
+$('backupBtn').addEventListener('click',()=>{ let backup={data,cats,transferCode:TRANSFER_CODE,exportedAt:new Date().toISOString()}; let blob=new Blob([JSON.stringify(backup)],{type:'application/json'}); let a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='kaziye-backup-'+nowDate()+'.json'; a.click(); });
 $('importBtn').addEventListener('click',()=>$('importFile').click());
-$('importFile').addEventListener('change',e=>{
- let f=e.target.files[0]; if(!f) return;
- let r=new FileReader(); r.onload=()=>{ try{ let j=JSON.parse(r.result); if(!j.data||!Array.isArray(j.data)) throw new Error('ملف غير صالح'); if(confirm('استيراد '+j.data.length+' عملية؟ سيتم دمجها مع السجل الحالي')){ data=[...j.data,...data]; if(j.cats) cats=j.cats; if(j.transferCode){ TRANSFER_CODE=j.transferCode; localStorage.setItem('kaziyeTransferCode',TRANSFER_CODE); } localStorage.setItem('kaziyeLog2',JSON.stringify(data)); saveCats(); syncTransferCodeUI(); updateFormulaPreview(); render(); alert('تم الاستيراد ✅'); } }catch(err){ alert('ملف النسخة الاحتياطية غير صالح'); } }; r.readAsText(f); e.target.value='';
-});
+$('importFile').addEventListener('change',e=>{ let f=e.target.files[0]; if(!f) return; let r=new FileReader(); r.onload=()=>{ try{ let j=JSON.parse(r.result); if(!j.data||!Array.isArray(j.data)) throw new Error('ملف غير صالح'); if(confirm('استيراد '+j.data.length+' عملية؟ سيتم دمجها مع السجل الحالي')){ data=[...j.data,...data]; if(j.cats) cats=j.cats; if(j.transferCode){ TRANSFER_CODE=j.transferCode; localStorage.setItem('kaziyeTransferCode',TRANSFER_CODE); } localStorage.setItem('kaziyeLog2',JSON.stringify(data)); saveCats(); syncTransferCodeUI(); updateFormulaPreview(); render(); alert('تم الاستيراد ✅'); } }catch(err){ alert('ملف النسخة الاحتياطية غير صالح'); } }; r.readAsText(f); e.target.value=''; });
 $('clearBtn').addEventListener('click',()=>{ if(!controlUnlocked) return alert('افتح لوحة التحكم أولا'); if(confirm('مسح كل السجل؟ اعمل نسخة احتياطية قبل المسح!')){ if(confirm('تأكيد أخير: مسح نهائي؟')){ data=[]; localStorage.setItem('kaziyeLog2',JSON.stringify(data)); render(); } } });
-$('changePassBtn').addEventListener('click',async()=>{
- if(!controlUnlocked) return alert('افتح لوحة التحكم أولا');
- let nl=$('newLoginPass').value.trim(); let nc=$('newControlPass').value.trim();
- if(!nl && !nc) return alert('اكتب كلمة سر جديدة واحدة على الأقل');
- if(nl){ storedLoginHash=await sha256(nl); localStorage.setItem('kaziyeLoginHash',storedLoginHash); }
- if(nc){ storedControlHash=await sha256(nc); localStorage.setItem('kaziyeControlHash',storedControlHash); }
- $('newLoginPass').value=''; $('newControlPass').value=''; alert('تم حفظ كلمات السر الجديدة ✅');
-});
+$('changePassBtn').addEventListener('click',async()=>{ if(!controlUnlocked) return alert('افتح لوحة التحكم أولا'); let nl=$('newLoginPass').value.trim(); let nc=$('newControlPass').value.trim(); if(!nl && !nc) return alert('اكتب كلمة سر جديدة واحدة على الأقل'); if(nl){ storedLoginHash=await sha256(nl); localStorage.setItem('kaziyeLoginHash',storedLoginHash); } if(nc){ storedControlHash=await sha256(nc); localStorage.setItem('kaziyeControlHash',storedControlHash); } $('newLoginPass').value=''; $('newControlPass').value=''; alert('تم حفظ كلمات السر الجديدة ✅'); });
 document.addEventListener('input', (e)=>{ if(['transferCodeInput','testNum','testAmount'].includes(e.target.id)) updateFormulaPreview(); });
-$('saveTransferCodeBtn').addEventListener('click', ()=>{
- if(!controlUnlocked) return alert('افتح لوحة التحكم أولا');
- let newCode=$('transferCodeInput').value.trim();
- if(!newCode || !/^\d+$/.test(newCode)) return alert('اكتب رمز تحويل صحيح - أرقام فقط');
- if(confirm('تغيير رمز التحويل إلى '+newCode+' ؟ رح يتغير بكل الأكواد الجديدة')){
-   TRANSFER_CODE=newCode;
-   localStorage.setItem('kaziyeTransferCode',newCode);
-   syncTransferCodeUI(); updateFormulaPreview(); updatePreview();
-   alert('تم حفظ رمز التحويل الجديد ✅ : '+newCode);
- }
-});
-$('copyFormulaBtn').addEventListener('click', ()=>{
- let code=$('transferCodeInput').value.trim()||TRANSFER_CODE;
- let formula=`*150*1*${code}*1*{الكمية}*{الرقم}*{الرقم}#`;
- safeCopy(formula).then(()=>alert('تم نسخ الصيغة:\n'+formula));
-});
+$('saveTransferCodeBtn').addEventListener('click', ()=>{ if(!controlUnlocked) return alert('افتح لوحة التحكم أولا'); let newCode=$('transferCodeInput').value.trim(); if(!newCode || !/^\d+$/.test(newCode)) return alert('اكتب رمز تحويل صحيح - أرقام فقط'); if(confirm('تغيير رمز التحويل إلى '+newCode+' ؟ رح يتغير بكل الأكواد الجديدة')){ TRANSFER_CODE=newCode; localStorage.setItem('kaziyeTransferCode',newCode); syncTransferCodeUI(); updateFormulaPreview(); alert('تم حفظ رمز التحويل الجديد ✅ : '+newCode); } });
+$('copyFormulaBtn').addEventListener('click', ()=>{ let code=$('transferCodeInput').value.trim()||TRANSFER_CODE; let formula=`*150*1*${code}*1*{الكمية}*{الرقم}*{الرقم}#`; safeCopy(formula).then(()=>alert('تم نسخ الصيغة:\n'+formula)); });
 syncTransferCodeUI();
 updateFormulaPreview();
 renderCats();
